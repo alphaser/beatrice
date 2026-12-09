@@ -101,10 +101,93 @@ def classify_extension(ext: str) -> str:
     return CATEGORY_MAP.get(ext.lower(), "Varios")
 
 
+def _get_mounted_drives_windows(include_system: bool = False) -> List[Dict[str, Any]]:
+    """
+    Detecta unidades lógicas montadas en Windows usando Win32 API (ctypes) sin dependencias externas.
+    """
+    import ctypes
+
+    drives: List[Dict[str, Any]] = []
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    bitmask = kernel32.GetLogicalDrives()
+    sys_drive = os.environ.get("SystemDrive", "C:").upper().rstrip("\\")
+
+    # DRIVE_REMOVABLE = 2, DRIVE_FIXED = 3, DRIVE_REMOTE = 4, DRIVE_CDROM = 5, DRIVE_RAMDISK = 6
+    drive_type_names = {
+        2: "usb/extraible",
+        3: "fijo/local",
+        4: "red",
+        5: "optico",
+        6: "ramdisk",
+    }
+
+    for idx in range(26):
+        if not (bitmask & (1 << idx)):
+            continue
+        letter = chr(ord("A") + idx)
+        root = f"{letter}:\\"
+        dtype = kernel32.GetDriveTypeW(ctypes.c_wchar_p(root))
+        if dtype not in (2, 3, 4):
+            continue
+
+        if not include_system and f"{letter}:" == sys_drive:
+            continue
+
+        vol_name_buf = ctypes.create_unicode_buffer(261)
+        fs_name_buf = ctypes.create_unicode_buffer(261)
+        serial_num = ctypes.c_uint32(0)
+        max_comp_len = ctypes.c_uint32(0)
+        fs_flags = ctypes.c_uint32(0)
+
+        ok = kernel32.GetVolumeInformationW(
+            ctypes.c_wchar_p(root),
+            vol_name_buf,
+            len(vol_name_buf),
+            ctypes.byref(serial_num),
+            ctypes.byref(max_comp_len),
+            ctypes.byref(fs_flags),
+            fs_name_buf,
+            len(fs_name_buf),
+        )
+        if not ok:
+            continue
+
+        try:
+            usage = shutil.disk_usage(root)
+            total_b, used_b = usage.total, usage.used
+        except OSError:
+            total_b, used_b = 0, 0
+
+        label = vol_name_buf.value.strip() or f"DISCO_{letter}"
+        fstype = fs_name_buf.value.strip().lower() or "desconocido"
+        raw_serial = serial_num.value
+        uuid = (
+            f"{(raw_serial >> 16) & 0xFFFF:04X}-{raw_serial & 0xFFFF:04X}"
+            if raw_serial
+            else f"win:{letter}"
+        )
+
+        drives.append({
+            "name": f"{letter}:",
+            "label": label,
+            "uuid": uuid,
+            "mountpoint": root,
+            "fstype": fstype,
+            "tran": drive_type_names.get(dtype, "desconocido"),
+            "total_bytes": total_b,
+            "used_bytes": used_b,
+        })
+
+    return drives
+
+
 def get_mounted_drives(include_system: bool = False) -> List[Dict[str, Any]]:
     """
-    Detecta particiones físicas montadas en Linux usando lsblk -J (ignorando loop/squashfs).
+    Detecta particiones físicas montadas en Linux (lsblk -J) o unidades en Windows (Win32 API).
     """
+    if os.name == "nt":
+        return _get_mounted_drives_windows(include_system=include_system)
+
     drives: List[Dict[str, Any]] = []
     try:
         cmd = ["lsblk", "-J", "-o", "NAME,LABEL,UUID,MOUNTPOINT,SIZE,FSTYPE,RM,TRAN"]
@@ -243,9 +326,9 @@ def scan_drive(
                         stat = entry.stat(follow_symlinks=False)
                         category = classify_extension(ext)
                         try:
-                            rel_path = str(Path(entry.path).parent.relative_to(base_mount))
+                            rel_path = Path(entry.path).parent.relative_to(base_mount).as_posix()
                         except ValueError:
-                            rel_path = str(Path(entry.path).parent.relative_to(scan_path))
+                            rel_path = Path(entry.path).parent.relative_to(scan_path).as_posix()
 
                         if rel_path == ".":
                             rel_path = "/"

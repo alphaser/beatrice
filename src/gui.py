@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
@@ -10,7 +11,17 @@ from typing import Optional, Dict, Any, List
 from src.db import BeatriceDB
 from src.scanner import get_mounted_drives, scan_drive, resolve_drive_for_path
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
+_BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+ASSETS_DIR = _BASE_DIR / "assets"
+
+
+def open_in_os_file_manager(folder: Path) -> None:
+    if os.name == "nt":
+        os.startfile(str(folder))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        open_in_os_file_manager(folder)
 CATEGORIES = [
     "Todas",
     "Anime / Video",
@@ -560,7 +571,7 @@ class BeatriceApp(tk.Tk):
             return
         folder = self._resolve_mounted_path(row, folder_only=True)
         if folder and folder.exists():
-            subprocess.Popen(["xdg-open", str(folder)])
+            open_in_os_file_manager(folder)
         else:
             messagebox.showinfo(
                 "Disco desconectado",
@@ -743,7 +754,7 @@ class DuplicatesWindow(tk.Toplevel):
             return
         folder = self._resolve_path(rec, folder_only=True)
         if folder and folder.exists():
-            subprocess.Popen(["xdg-open", str(folder)])
+            open_in_os_file_manager(folder)
         else:
             messagebox.showinfo(
                 "Disco desconectado",

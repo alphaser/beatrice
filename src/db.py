@@ -1,9 +1,15 @@
 import sqlite3
+import sys
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "beatrice.db"
+if getattr(sys, "frozen", False):
+    _APP_ROOT = Path(sys.executable).resolve().parent
+else:
+    _APP_ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULT_DB_PATH = _APP_ROOT / "data" / "beatrice.db"
 
 
 class BeatriceDB:

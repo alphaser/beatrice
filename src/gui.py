@@ -307,6 +307,18 @@ class BeatriceApp(tk.Tk):
         self.progress = ttk.Progressbar(status_bar, mode="indeterminate", length=220)
         self.progress.pack(side=tk.RIGHT)
 
+        self.limit_combo = ttk.Combobox(
+            status_bar,
+            state="readonly",
+            values=("1,000", "5,000", "Todos"),
+            width=8,
+        )
+        self.limit_combo.current(0)
+        self.limit_combo.pack(side=tk.RIGHT, padx=(6, 14))
+        self.limit_combo.bind("<<ComboboxSelected>>", lambda e: self.perform_search())
+
+        ttk.Label(status_bar, text="Mostrar:", style="Panel.TLabel").pack(side=tk.RIGHT)
+
     def refresh_drives_lists(self) -> None:
         # 1. Discos físicamente montados ahora
         self.mounted_drives = get_mounted_drives(include_system=False)
@@ -461,7 +473,9 @@ class BeatriceApp(tk.Tk):
             drive_id = self.indexed_drives[drive_idx - 1]["id"]
 
         category = self.filter_cat_combo.get()
-        rows = self.db.search_files(query=query, drive_id=drive_id, category=category, limit=1000)
+        limit_choice = self.limit_combo.get()
+        limit_val = -1 if limit_choice == "Todos" else int(limit_choice.replace(",", ""))
+        rows = self.db.search_files(query=query, drive_id=drive_id, category=category, limit=limit_val)
 
         self.tree.delete(*self.tree.get_children())
         for r in rows:
@@ -480,8 +494,8 @@ class BeatriceApp(tk.Tk):
                 tags=(str(r["size_bytes"]),),
             )
 
-        suffix = " (mostrando primeros 1,000)" if len(rows) == 1000 else ""
-        self.status_var.set(f"Resultados encontrados: {len(rows):,}{suffix}")
+        suffix = f" (límite activo: {limit_choice})" if limit_val != -1 and len(rows) == limit_val else ""
+        self.status_var.set(f"Resultados mostrados: {len(rows):,}{suffix}")
 
     def _sort_column(self, col: str, reverse: bool) -> None:
         items = [(self.tree.set(k, col), k) for k in self.tree.get_children("")]

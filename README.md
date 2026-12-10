@@ -16,11 +16,24 @@ Indexador y buscador local de archivos multimedia y discos externos con interfaz
 
 ---
 
+## Capturas de pantalla
+
+### Catálogo multi-disco en Linux
+![Interfaz principal en Linux](assets/screenshots/Beako_relacion_de_videos.png)
+
+### Detector de archivos duplicados
+![Detector de duplicados](assets/screenshots/Beako_duplicados.png)
+
+### Versión portable en Windows 10 / 11
+![Ejecución nativa en Windows](assets/screenshots/Beako_Windows_10.png)
+
+---
+
 ## Instalación y ejecución
 
 ### Opción A: Windows 10 / 11 (Ejecutable portable — sin instalar Python)
 
-1. Descarga **`Beatrice-v1.0.0-win64.zip`** desde la sección **Releases** de este repositorio.
+1. Descarga **`Beatrice-Windows-x64.zip`** desde la sección **Releases** de este repositorio.
 2. Extrae el contenido en una carpeta local con permisos de escritura (por ejemplo, `C:\Beatrice\`).
 3. Ejecuta **`Beatrice.exe`**.
    * *Nota:* Si Windows SmartScreen muestra una advertencia por tratarse de un ejecutable independiente sin firma comercial, haz clic en **Más información → Ejecutar de todas formas**.
@@ -47,7 +60,7 @@ Indexador y buscador local de archivos multimedia y discos externos con interfaz
     beatrice/
     ├── main.py              # Punto de entrada de la aplicación
     ├── build_windows.bat    # Script de compilación con PyInstaller para Windows
-    ├── assets/              # Iconos y recursos gráficos
+    ├── assets/              # Iconos, recursos gráficos y capturas de pantalla
     ├── src/                 # Código fuente modular (interfaz, escáner y base de datos)
     ├── README.md            # Documentación
     └── data/

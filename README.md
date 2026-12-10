@@ -78,6 +78,15 @@ Indexador y buscador local de archivos multimedia y discos externos con interfaz
 
 ---
 
+## Reporte de errores y sugerencias
+
+Si encuentras algún fallo, comportamiento inesperado o tienes ideas para mejorar **Beatrice**, puedes abrir un ticket en la sección **[Issues](https://github.com/alphaser/beatrice/issues)** de este repositorio:
+
+1. **Para reportar un error:** Indica tu sistema operativo (por ejemplo, Debian Sid, Ubuntu 24.04 o Windows 10/11), la versión de Beatrice utilizada y los pasos para reproducir el problema.
+2. **Para solicitar una nueva característica:** Describe la función propuesta y el caso de uso en el que te resultaría útil.
+
+---
+
 ## Licencia
 
 Distribuido bajo la **Licencia MIT**. Eres libre de usar, copiar, modificar, fusionar, publicar y distribuir este software siempre que se mantenga el aviso de derechos de autor y este permiso en todas las copias o partes sustanciales del software.

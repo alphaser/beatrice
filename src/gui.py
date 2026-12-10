@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Optional, Dict, Any, List
 
 from src.db import BeatriceDB
+from src.i18n import I18N, CANONICAL_CATEGORIES
 from src.scanner import get_mounted_drives, scan_drive, resolve_drive_for_path
 
 _BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
@@ -21,18 +22,7 @@ def open_in_os_file_manager(folder: Path) -> None:
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(folder)])
     else:
-        open_in_os_file_manager(folder)
-CATEGORIES = [
-    "Todas",
-    "Anime / Video",
-    "Subtítulos",
-    "Música / Audio",
-    "E-books / Docs",
-    "ISOs / Software",
-    "Imágenes",
-    "Comprimidos",
-    "Varios",
-]
+        subprocess.Popen(["xdg-open", str(folder)])
 
 
 def format_size(size_bytes: int) -> str:
@@ -50,7 +40,10 @@ def format_size(size_bytes: int) -> str:
 class BeatriceApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("Beatrice — Custodia de Archivos (400 años de registro, supongo)")
+        self.i18n = I18N()
+        self.t = self.i18n.t
+
+        self.title(self.t("window_title"))
         self.geometry("1280x740")
         self.minsize(980, 600)
 
@@ -61,6 +54,7 @@ class BeatriceApp(tk.Tk):
         self.cancel_event = threading.Event()
         self.search_after_id: Optional[str] = None
         self.avatar_img: Optional[tk.PhotoImage] = None
+        self.dup_window: Optional["DuplicatesWindow"] = None
 
         self._setup_theme()
         self._build_ui()
@@ -159,7 +153,6 @@ class BeatriceApp(tk.Tk):
         if png_path.exists():
             try:
                 img = tk.PhotoImage(file=str(png_path))
-                # Redimensionar si es muy grande (objetivo ~56x56 px)
                 w, h = img.width(), img.height()
                 factor = max(w // 56, h // 56, 1)
                 if factor > 1:
@@ -172,7 +165,6 @@ class BeatriceApp(tk.Tk):
             except Exception:
                 pass
 
-        # Emblema de respaldo si aún no se coloca assets/beatrice.png
         canvas = tk.Canvas(parent, width=52, height=52, bg=self.bg_panel, highlightthickness=0)
         canvas.create_oval(4, 4, 48, 48, fill="#313244", outline=self.accent, width=2)
         canvas.create_text(26, 26, text="B", fill=self.accent, font=("Serif", 20, "bold"))
@@ -189,37 +181,37 @@ class BeatriceApp(tk.Tk):
 
         title_box = ttk.Frame(left_brand, style="Panel.TFrame")
         title_box.pack(side=tk.LEFT)
-        ttk.Label(title_box, text="Beatrice — Biblioteca Prohibida", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            title_box,
-            text="«Ningún archivo escapa a mis registros en estos 400 años, supongo.»",
-            style="Sub.TLabel",
-        ).pack(anchor="w")
+        self.lbl_header_title = ttk.Label(title_box, text=self.t("header_title"), style="Title.TLabel")
+        self.lbl_header_title.pack(anchor="w")
+        self.lbl_header_sub = ttk.Label(title_box, text=self.t("header_subtitle"), style="Sub.TLabel")
+        self.lbl_header_sub.pack(anchor="w")
 
-        # Controles de escaneo a la derecha
+        # Controles de escaneo y selector de idioma a la derecha
         scan_box = ttk.Frame(header, style="Panel.TFrame")
         scan_box.pack(side=tk.RIGHT)
 
-        ttk.Label(scan_box, text="Disco conectado:", style="Panel.TLabel").grid(row=0, column=0, padx=(0, 6), sticky="e")
+        self.lbl_connected_drive = ttk.Label(scan_box, text=self.t("connected_drive"), style="Panel.TLabel")
+        self.lbl_connected_drive.grid(row=0, column=0, padx=(0, 6), sticky="e")
+
         self.mounted_combo = ttk.Combobox(scan_box, state="readonly", width=26)
         self.mounted_combo.grid(row=0, column=1, padx=4)
 
         self.btn_refresh = ttk.Button(scan_box, text="↻", width=3, command=self.refresh_drives_lists)
         self.btn_refresh.grid(row=0, column=2, padx=2)
 
-        self.btn_scan = ttk.Button(scan_box, text="Indexar Disco", style="Accent.TButton", command=self.start_scan)
+        self.btn_scan = ttk.Button(scan_box, text=self.t("btn_scan"), style="Accent.TButton", command=self.start_scan)
         self.btn_scan.grid(row=0, column=3, padx=(6, 4))
 
-        self.btn_folder = ttk.Button(scan_box, text="Carpeta...", command=self.scan_custom_folder)
+        self.btn_folder = ttk.Button(scan_box, text=self.t("btn_folder"), command=self.scan_custom_folder)
         self.btn_folder.grid(row=0, column=4, padx=2)
 
-        self.btn_cancel = ttk.Button(scan_box, text="Cancelar", command=self.cancel_scan, state=tk.DISABLED)
+        self.btn_cancel = ttk.Button(scan_box, text=self.t("btn_cancel"), command=self.cancel_scan, state=tk.DISABLED)
         self.btn_cancel.grid(row=0, column=5, padx=(4, 0))
 
         self.video_only_var = tk.BooleanVar(value=True)
         self.chk_video = tk.Checkbutton(
             scan_box,
-            text="Solo videos (prioriza carpeta Videos/)",
+            text=self.t("chk_video_only"),
             variable=self.video_only_var,
             bg=self.bg_panel,
             fg=self.accent,
@@ -228,36 +220,55 @@ class BeatriceApp(tk.Tk):
             activeforeground=self.accent,
             font=("Sans", 9, "bold"),
         )
-        self.chk_video.grid(row=1, column=1, columnspan=4, sticky="w", pady=(4, 0))
+        self.chk_video.grid(row=1, column=1, columnspan=3, sticky="w", pady=(4, 0))
+
+        # Selector de idioma compacto (ES / EN) en fila 1 a la derecha
+        lang_frame = ttk.Frame(scan_box, style="Panel.TFrame")
+        lang_frame.grid(row=1, column=4, columnspan=2, sticky="e", pady=(4, 0))
+
+        self.lbl_lang = ttk.Label(lang_frame, text=self.t("lang_label"), style="Sub.TLabel")
+        self.lbl_lang.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.lang_combo = ttk.Combobox(lang_frame, state="readonly", values=("ES", "EN"), width=4)
+        self.lang_combo.set(self.i18n.lang.upper())
+        self.lang_combo.pack(side=tk.LEFT)
+        self.lang_combo.bind("<<ComboboxSelected>>", self._on_language_changed)
 
         # --- BARRA DE BÚSQUEDA Y FILTROS ---
         filter_bar = ttk.Frame(self, padding=(16, 12))
         filter_bar.pack(fill=tk.X)
 
-        ttk.Label(filter_bar, text="Buscar:").pack(side=tk.LEFT, padx=(0, 8))
+        self.lbl_search = ttk.Label(filter_bar, text=self.t("lbl_search"))
+        self.lbl_search.pack(side=tk.LEFT, padx=(0, 8))
+
         self.search_var = tk.StringVar()
         self.search_var.trace_add("write", self._on_search_changed)
         self.search_entry = ttk.Entry(filter_bar, textvariable=self.search_var, width=18)
         self.search_entry.pack(side=tk.LEFT, padx=(0, 8))
         self.search_entry.focus_set()
 
-        ttk.Label(filter_bar, text="Disco:").pack(side=tk.LEFT, padx=(0, 4))
-        self.filter_drive_combo = ttk.Combobox(filter_bar, state="readonly", width=13)
+        self.lbl_drive = ttk.Label(filter_bar, text=self.t("lbl_drive"))
+        self.lbl_drive.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.filter_drive_combo = ttk.Combobox(filter_bar, state="readonly", width=15)
         self.filter_drive_combo.pack(side=tk.LEFT, padx=(0, 8))
         self.filter_drive_combo.bind("<<ComboboxSelected>>", lambda e: self.perform_search())
 
-        ttk.Label(filter_bar, text="Categoría:").pack(side=tk.LEFT, padx=(0, 4))
-        self.filter_cat_combo = ttk.Combobox(filter_bar, state="readonly", values=CATEGORIES, width=12)
+        self.lbl_category = ttk.Label(filter_bar, text=self.t("lbl_category"))
+        self.lbl_category.pack(side=tk.LEFT, padx=(0, 4))
+
+        cat_display = [self.i18n.cat_label(c) for c in CANONICAL_CATEGORIES]
+        self.filter_cat_combo = ttk.Combobox(filter_bar, state="readonly", values=cat_display, width=13)
         self.filter_cat_combo.current(0)
         self.filter_cat_combo.pack(side=tk.LEFT, padx=(0, 8))
         self.filter_cat_combo.bind("<<ComboboxSelected>>", lambda e: self.perform_search())
 
-        self.btn_clear = ttk.Button(filter_bar, text="Limpiar", command=self.clear_filters)
+        self.btn_clear = ttk.Button(filter_bar, text=self.t("btn_clear"), command=self.clear_filters)
         self.btn_clear.pack(side=tk.LEFT)
 
         self.btn_dups = ttk.Button(
             filter_bar,
-            text="Duplicados",
+            text=self.t("btn_duplicates"),
             style="Accent.TButton",
             command=self.open_duplicates_window,
         )
@@ -273,12 +284,12 @@ class BeatriceApp(tk.Tk):
         columns = ("drive", "filename", "category", "size", "mtime", "rel_path")
         self.tree = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
 
-        self.tree.heading("drive", text="Disco", command=lambda: self._sort_column("drive", False))
-        self.tree.heading("filename", text="Archivo", command=lambda: self._sort_column("filename", False))
-        self.tree.heading("category", text="Categoría", command=lambda: self._sort_column("category", False))
-        self.tree.heading("size", text="Tamaño", command=lambda: self._sort_column("size", False))
-        self.tree.heading("mtime", text="Modificado", command=lambda: self._sort_column("mtime", False))
-        self.tree.heading("rel_path", text="Ruta en el disco", command=lambda: self._sort_column("rel_path", False))
+        self.tree.heading("drive", text=self.t("col_drive"), command=lambda: self._sort_column("drive", False))
+        self.tree.heading("filename", text=self.t("col_filename"), command=lambda: self._sort_column("filename", False))
+        self.tree.heading("category", text=self.t("col_category"), command=lambda: self._sort_column("category", False))
+        self.tree.heading("size", text=self.t("col_size"), command=lambda: self._sort_column("size", False))
+        self.tree.heading("mtime", text=self.t("col_mtime"), command=lambda: self._sort_column("mtime", False))
+        self.tree.heading("rel_path", text=self.t("col_rel_path"), command=lambda: self._sort_column("rel_path", False))
 
         self.tree.column("drive", width=110, minwidth=80, stretch=False, anchor="w")
         self.tree.column("filename", width=480, minwidth=180, stretch=False, anchor="w")
@@ -300,10 +311,7 @@ class BeatriceApp(tk.Tk):
 
         # Menú contextual (clic derecho)
         self.context_menu = tk.Menu(self, tearoff=0, bg=self.bg_input, fg=self.fg_text)
-        self.context_menu.add_command(label="Copiar ruta completa", command=self._copy_full_path)
-        self.context_menu.add_command(label="Copiar nombre de archivo", command=self._copy_filename)
-        self.context_menu.add_separator()
-        self.context_menu.add_command(label="Abrir carpeta (si el disco está montado)", command=self._open_in_file_manager)
+        self._rebuild_context_menu()
 
         self.tree.bind("<Button-3>", self._show_context_menu)
         self.tree.bind("<Double-1>", lambda e: self._open_in_file_manager())
@@ -312,7 +320,7 @@ class BeatriceApp(tk.Tk):
         status_bar = ttk.Frame(self, style="Panel.TFrame", padding=(16, 6))
         status_bar.pack(fill=tk.X)
 
-        self.status_var = tk.StringVar(value="Listo. Esperando órdenes, supongo.")
+        self.status_var = tk.StringVar(value=self.t("status_ready"))
         ttk.Label(status_bar, textvariable=self.status_var, style="Panel.TLabel").pack(side=tk.LEFT)
 
         self.progress = ttk.Progressbar(status_bar, mode="indeterminate", length=220)
@@ -321,17 +329,71 @@ class BeatriceApp(tk.Tk):
         self.limit_combo = ttk.Combobox(
             status_bar,
             state="readonly",
-            values=("1,000", "5,000", "Todos"),
+            values=("1,000", "5,000", self.t("limit_all")),
             width=8,
         )
         self.limit_combo.current(0)
         self.limit_combo.pack(side=tk.RIGHT, padx=(6, 14))
         self.limit_combo.bind("<<ComboboxSelected>>", lambda e: self.perform_search())
 
-        ttk.Label(status_bar, text="Mostrar:", style="Panel.TLabel").pack(side=tk.RIGHT)
+        self.lbl_show = ttk.Label(status_bar, text=self.t("lbl_show"), style="Panel.TLabel")
+        self.lbl_show.pack(side=tk.RIGHT)
+
+    def _rebuild_context_menu(self) -> None:
+        self.context_menu.delete(0, tk.END)
+        self.context_menu.add_command(label=self.t("ctx_copy_path"), command=self._copy_full_path)
+        self.context_menu.add_command(label=self.t("ctx_copy_name"), command=self._copy_filename)
+        self.context_menu.add_separator()
+        self.context_menu.add_command(label=self.t("ctx_open_folder"), command=self._open_in_file_manager)
+
+    def _on_language_changed(self, event: Any = None) -> None:
+        chosen = self.lang_combo.get().lower()
+        if chosen == self.i18n.lang:
+            return
+        self.i18n.set_language(chosen)
+        self.apply_language()
+
+    def apply_language(self) -> None:
+        self.title(self.t("window_title"))
+        self.lbl_header_title.config(text=self.t("header_title"))
+        self.lbl_header_sub.config(text=self.t("header_subtitle"))
+        self.lbl_connected_drive.config(text=self.t("connected_drive"))
+        self.btn_scan.config(text=self.t("btn_scan"))
+        self.btn_folder.config(text=self.t("btn_folder"))
+        self.btn_cancel.config(text=self.t("btn_cancel"))
+        self.chk_video.config(text=self.t("chk_video_only"))
+        self.lbl_lang.config(text=self.t("lang_label"))
+
+        self.lbl_search.config(text=self.t("lbl_search"))
+        self.lbl_drive.config(text=self.t("lbl_drive"))
+        self.lbl_category.config(text=self.t("lbl_category"))
+        self.btn_clear.config(text=self.t("btn_clear"))
+        self.btn_dups.config(text=self.t("btn_duplicates"))
+        self.lbl_show.config(text=self.t("lbl_show"))
+
+        cat_idx = self.filter_cat_combo.current()
+        self.filter_cat_combo["values"] = [self.i18n.cat_label(c) for c in CANONICAL_CATEGORIES]
+        self.filter_cat_combo.current(cat_idx if 0 <= cat_idx < len(CANONICAL_CATEGORIES) else 0)
+
+        lim_idx = self.limit_combo.current()
+        self.limit_combo["values"] = ("1,000", "5,000", self.t("limit_all"))
+        self.limit_combo.current(lim_idx if 0 <= lim_idx < 3 else 0)
+
+        self.tree.heading("drive", text=self.t("col_drive"))
+        self.tree.heading("filename", text=self.t("col_filename"))
+        self.tree.heading("category", text=self.t("col_category"))
+        self.tree.heading("size", text=self.t("col_size"))
+        self.tree.heading("mtime", text=self.t("col_mtime"))
+        self.tree.heading("rel_path", text=self.t("col_rel_path"))
+
+        self._rebuild_context_menu()
+        self.refresh_drives_lists()
+        self.perform_search()
+
+        if self.dup_window and self.dup_window.winfo_exists():
+            self.dup_window.apply_language()
 
     def refresh_drives_lists(self) -> None:
-        # 1. Discos físicamente montados ahora
         self.mounted_drives = get_mounted_drives(include_system=False)
         mounted_labels = [
             f"{d['label']} ({format_size(d['total_bytes'])}) — {d['mountpoint']}"
@@ -341,15 +403,14 @@ class BeatriceApp(tk.Tk):
         if mounted_labels:
             self.mounted_combo.current(0)
         else:
-            self.mounted_combo.set("Ningún disco externo montado")
+            self.mounted_combo.set(self.t("no_external_drives"))
 
-        # 2. Discos ya indexados en SQLite
         self.indexed_drives = self.db.get_drives()
         total_files = sum(d["file_count"] for d in self.indexed_drives)
         total_bytes = sum(d["used_bytes"] for d in self.indexed_drives)
 
-        filter_values = ["Todos los discos"] + [
-            f"{d['label']} ({d['file_count']:,} archivos)" for d in self.indexed_drives
+        filter_values = [self.t("all_drives")] + [
+            f"{d['label']} ({d['file_count']:,} {self.t('files_unit')})" for d in self.indexed_drives
         ]
         current_idx = self.filter_drive_combo.current()
         self.filter_drive_combo["values"] = filter_values
@@ -359,12 +420,17 @@ class BeatriceApp(tk.Tk):
             self.filter_drive_combo.current(0)
 
         self.stats_label.config(
-            text=f"Catálogo total: {len(self.indexed_drives)} discos | {total_files:,} archivos | {format_size(total_bytes)}"
+            text=self.t(
+                "catalog_stats",
+                drives=len(self.indexed_drives),
+                files=f"{total_files:,}",
+                size=format_size(total_bytes),
+            )
         )
 
     def start_scan(self) -> None:
         if not self.mounted_drives:
-            messagebox.showwarning("Sin discos", "No detecté ningún disco externo montado. Conecta uno o usa 'Carpeta...'.")
+            messagebox.showwarning(self.t("warn_no_drives_title"), self.t("warn_no_drives_msg"))
             return
         idx = self.mounted_combo.current()
         if idx < 0 or idx >= len(self.mounted_drives):
@@ -391,7 +457,7 @@ class BeatriceApp(tk.Tk):
         initial_dir = self.mounted_drives[0]["mountpoint"] if self.mounted_drives else str(Path.home())
         folder = filedialog.askdirectory(
             initialdir=initial_dir,
-            title="Selecciona la carpeta de videos a indexar",
+            title=self.t("dlg_select_folder"),
         )
         if not folder:
             return
@@ -413,10 +479,15 @@ class BeatriceApp(tk.Tk):
         self.btn_folder.config(state=tk.DISABLED)
         self.btn_cancel.config(state=tk.NORMAL)
         self.progress.start(12)
-        self.status_var.set(f"Indexando '{label}' desde {scan_root}...")
+        self.status_var.set(self.t("status_scanning_start", label=label, root=scan_root))
 
         def _progress_cb(count: int, current_rel: str) -> None:
-            self.after(0, lambda: self.status_var.set(f"Indexando '{label}': {count:,} videos... ({current_rel[:55]})"))
+            self.after(
+                0,
+                lambda: self.status_var.set(
+                    self.t("status_scanning_prog", label=label, count=f"{count:,}", rel=current_rel[:55])
+                ),
+            )
 
         def _worker() -> None:
             try:
@@ -439,7 +510,7 @@ class BeatriceApp(tk.Tk):
 
     def cancel_scan(self) -> None:
         self.cancel_event.set()
-        self.status_var.set("Cancelando escaneo...")
+        self.status_var.set(self.t("status_cancelling"))
 
     def _on_scan_finished(self, result: Dict[str, Any]) -> None:
         self.progress.stop()
@@ -451,10 +522,15 @@ class BeatriceApp(tk.Tk):
         self.perform_search()
 
         if result["cancelled"]:
-            self.status_var.set(f"Escaneo de '{result['label']}' cancelado.")
+            self.status_var.set(self.t("status_scan_cancelled", label=result["label"]))
         else:
             self.status_var.set(
-                f"Listo: '{result['label']}' indexado con {result['indexed']:,} archivos (errores de permiso: {result['errors']})."
+                self.t(
+                    "status_scan_done",
+                    label=result["label"],
+                    count=f"{result['indexed']:,}",
+                    errors=result["errors"],
+                )
             )
 
     def _on_scan_error(self, error_msg: str) -> None:
@@ -462,8 +538,8 @@ class BeatriceApp(tk.Tk):
         self.btn_scan.config(state=tk.NORMAL)
         self.btn_folder.config(state=tk.NORMAL)
         self.btn_cancel.config(state=tk.DISABLED)
-        self.status_var.set("Error durante el escaneo.")
-        messagebox.showerror("Error de escaneo", error_msg)
+        self.status_var.set(self.t("status_scan_error"))
+        messagebox.showerror(self.t("err_scan_title"), error_msg)
 
     def _on_search_changed(self, *args: Any) -> None:
         if self.search_after_id:
@@ -483,10 +559,13 @@ class BeatriceApp(tk.Tk):
         if drive_idx > 0 and (drive_idx - 1) < len(self.indexed_drives):
             drive_id = self.indexed_drives[drive_idx - 1]["id"]
 
-        category = self.filter_cat_combo.get()
+        cat_idx = self.filter_cat_combo.current()
+        canonical_cat = CANONICAL_CATEGORIES[cat_idx] if 0 <= cat_idx < len(CANONICAL_CATEGORIES) else "Todas"
+
+        lim_idx = self.limit_combo.current()
         limit_choice = self.limit_combo.get()
-        limit_val = -1 if limit_choice == "Todos" else int(limit_choice.replace(",", ""))
-        rows = self.db.search_files(query=query, drive_id=drive_id, category=category, limit=limit_val)
+        limit_val = -1 if lim_idx == 2 else int(limit_choice.replace(",", ""))
+        rows = self.db.search_files(query=query, drive_id=drive_id, category=canonical_cat, limit=limit_val)
 
         self.tree.delete(*self.tree.get_children())
         for r in rows:
@@ -497,7 +576,7 @@ class BeatriceApp(tk.Tk):
                 values=(
                     r["drive_label"],
                     r["filename"],
-                    r["category"],
+                    self.i18n.cat_label(r["category"]),
                     format_size(r["size_bytes"]),
                     dt_str,
                     r["rel_path"],
@@ -505,8 +584,12 @@ class BeatriceApp(tk.Tk):
                 tags=(str(r["size_bytes"]),),
             )
 
-        suffix = f" (límite activo: {limit_choice})" if limit_val != -1 and len(rows) == limit_val else ""
-        self.status_var.set(f"Resultados mostrados: {len(rows):,}{suffix}")
+        suffix = (
+            self.t("status_limit_suffix", limit=limit_choice)
+            if limit_val != -1 and len(rows) == limit_val
+            else ""
+        )
+        self.status_var.set(self.t("status_results", count=f"{len(rows):,}", suffix=suffix))
 
     def _sort_column(self, col: str, reverse: bool) -> None:
         items = [(self.tree.set(k, col), k) for k in self.tree.get_children("")]
@@ -555,7 +638,7 @@ class BeatriceApp(tk.Tk):
         text = str(mounted) if mounted else f"[{row['drive']}]/{row['rel_path']}/{row['filename']}"
         self.clipboard_clear()
         self.clipboard_append(text)
-        self.status_var.set(f"Copiado: {text}")
+        self.status_var.set(self.t("status_copied", text=text))
 
     def _copy_filename(self) -> None:
         row = self._get_selected_row()
@@ -563,7 +646,7 @@ class BeatriceApp(tk.Tk):
             return
         self.clipboard_clear()
         self.clipboard_append(row["filename"])
-        self.status_var.set(f"Copiado: {row['filename']}")
+        self.status_var.set(self.t("status_copied", text=row["filename"]))
 
     def _open_in_file_manager(self) -> None:
         row = self._get_selected_row()
@@ -574,12 +657,15 @@ class BeatriceApp(tk.Tk):
             open_in_os_file_manager(folder)
         else:
             messagebox.showinfo(
-                "Disco desconectado",
-                f"El disco '{row['drive']}' no está montado en este momento.\n\nRuta registrada:\n{row['rel_path']}/{row['filename']}",
+                self.t("info_unmounted_title"),
+                self.t("info_unmounted_msg", drive=row["drive"], path=f"{row['rel_path']}/{row['filename']}"),
             )
 
     def open_duplicates_window(self) -> None:
-        DuplicatesWindow(self)
+        if self.dup_window and self.dup_window.winfo_exists():
+            self.dup_window.lift()
+            return
+        self.dup_window = DuplicatesWindow(self)
 
     def _on_close(self) -> None:
         self.cancel_event.set()
@@ -591,7 +677,8 @@ class DuplicatesWindow(tk.Toplevel):
     def __init__(self, master: BeatriceApp):
         super().__init__(master)
         self.app = master
-        self.title("Beatrice — Detector de Duplicados en la Biblioteca")
+        self.t = master.t
+        self.title(self.t("dup_window_title"))
         self.geometry("1180x660")
         self.minsize(920, 520)
         self.configure(bg=self.app.bg_main)
@@ -604,21 +691,21 @@ class DuplicatesWindow(tk.Toplevel):
         top = ttk.Frame(self, style="Panel.TFrame", padding=(16, 12))
         top.pack(fill=tk.X)
 
-        ttk.Label(top, text="Criterio:", style="Panel.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+        self.lbl_criteria = ttk.Label(top, text=self.t("dup_criteria"), style="Panel.TLabel")
+        self.lbl_criteria.pack(side=tk.LEFT, padx=(0, 6))
+
         self.mode_combo = ttk.Combobox(
             top,
             state="readonly",
-            width=38,
-            values=[
-                "Nombre y tamaño exacto (Seguro)",
-                "Solo tamaño exacto (Detecta renombrados)",
-            ],
+            width=40,
+            values=[self.t("dup_mode_safe"), self.t("dup_mode_size")],
         )
         self.mode_combo.current(0)
         self.mode_combo.pack(side=tk.LEFT, padx=(0, 12))
         self.mode_combo.bind("<<ComboboxSelected>>", lambda e: self.load_duplicates())
 
-        ttk.Button(top, text="Actualizar", command=self.load_duplicates).pack(side=tk.LEFT)
+        self.btn_refresh = ttk.Button(top, text=self.t("dup_btn_refresh"), command=self.load_duplicates)
+        self.btn_refresh.pack(side=tk.LEFT)
 
         self.summary_label = ttk.Label(
             top,
@@ -635,12 +722,12 @@ class DuplicatesWindow(tk.Toplevel):
         cols = ("group", "drive", "filename", "size", "mtime", "rel_path")
         self.tree = ttk.Treeview(table_frame, columns=cols, show="headings", selectmode="browse")
 
-        self.tree.heading("group", text="Grupo")
-        self.tree.heading("drive", text="Disco")
-        self.tree.heading("filename", text="Archivo")
-        self.tree.heading("size", text="Tamaño")
-        self.tree.heading("mtime", text="Modificado")
-        self.tree.heading("rel_path", text="Ruta en el disco")
+        self.tree.heading("group", text=self.t("dup_col_group"))
+        self.tree.heading("drive", text=self.t("col_drive"))
+        self.tree.heading("filename", text=self.t("col_filename"))
+        self.tree.heading("size", text=self.t("col_size"))
+        self.tree.heading("mtime", text=self.t("col_mtime"))
+        self.tree.heading("rel_path", text=self.t("col_rel_path"))
 
         self.tree.column("group", width=75, minwidth=60, stretch=False, anchor="center")
         self.tree.column("drive", width=110, minwidth=80, stretch=False, anchor="w")
@@ -664,18 +751,40 @@ class DuplicatesWindow(tk.Toplevel):
         table_frame.columnconfigure(0, weight=1)
 
         self.menu = tk.Menu(self, tearoff=0, bg=self.app.bg_input, fg=self.app.fg_text)
-        self.menu.add_command(label="Abrir carpeta (si el disco está montado)", command=self._open_folder)
-        self.menu.add_command(label="Copiar ruta completa", command=self._copy_path)
-        self.menu.add_separator()
-        self.menu.add_command(label="Eliminar copia del disco y del índice...", command=self._delete_selected)
+        self._rebuild_menu()
 
         self.tree.bind("<Button-3>", self._show_menu)
         self.tree.bind("<Double-1>", lambda e: self._open_folder())
 
         bottom = ttk.Frame(self, style="Panel.TFrame", padding=(16, 6))
         bottom.pack(fill=tk.X)
-        self.status_var = tk.StringVar(value="Clic derecho sobre una fila para abrir carpeta o eliminar copia.")
+        self.status_var = tk.StringVar(value=self.t("dup_status_hint"))
         ttk.Label(bottom, textvariable=self.status_var, style="Panel.TLabel").pack(side=tk.LEFT)
+
+    def _rebuild_menu(self) -> None:
+        self.menu.delete(0, tk.END)
+        self.menu.add_command(label=self.t("ctx_open_folder"), command=self._open_folder)
+        self.menu.add_command(label=self.t("ctx_copy_path"), command=self._copy_path)
+        self.menu.add_separator()
+        self.menu.add_command(label=self.t("dup_ctx_delete"), command=self._delete_selected)
+
+    def apply_language(self) -> None:
+        self.title(self.t("dup_window_title"))
+        self.lbl_criteria.config(text=self.t("dup_criteria"))
+        mode_idx = self.mode_combo.current()
+        self.mode_combo["values"] = [self.t("dup_mode_safe"), self.t("dup_mode_size")]
+        self.mode_combo.current(mode_idx if mode_idx in (0, 1) else 0)
+        self.btn_refresh.config(text=self.t("dup_btn_refresh"))
+
+        self.tree.heading("group", text=self.t("dup_col_group"))
+        self.tree.heading("drive", text=self.t("col_drive"))
+        self.tree.heading("filename", text=self.t("col_filename"))
+        self.tree.heading("size", text=self.t("col_size"))
+        self.tree.heading("mtime", text=self.t("col_mtime"))
+        self.tree.heading("rel_path", text=self.t("col_rel_path"))
+
+        self._rebuild_menu()
+        self.load_duplicates()
 
     def load_duplicates(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -714,9 +823,14 @@ class DuplicatesWindow(tk.Toplevel):
             self.rows_by_iid[iid] = r
 
         self.summary_label.config(
-            text=f"Grupos: {group_num:,} | Copias sobrantes: {extra_copies:,} | Espacio recuperable: {format_size(wasted_total)}"
+            text=self.t(
+                "dup_summary",
+                groups=f"{group_num:,}",
+                extra=f"{extra_copies:,}",
+                size=format_size(wasted_total),
+            )
         )
-        self.status_var.set(f"Análisis completado: {len(rows):,} archivos involucrados en duplicados.")
+        self.status_var.set(self.t("dup_status_done", count=f"{len(rows):,}"))
 
     def _selected_record(self) -> Optional[Dict[str, Any]]:
         sel = self.tree.selection()
@@ -746,7 +860,7 @@ class DuplicatesWindow(tk.Toplevel):
         text = str(full) if full else f"[{rec['drive_label']}]/{rec['rel_path']}/{rec['filename']}"
         self.clipboard_clear()
         self.clipboard_append(text)
-        self.status_var.set(f"Copiado: {text}")
+        self.status_var.set(self.t("status_copied", text=text))
 
     def _open_folder(self) -> None:
         rec = self._selected_record()
@@ -757,8 +871,8 @@ class DuplicatesWindow(tk.Toplevel):
             open_in_os_file_manager(folder)
         else:
             messagebox.showinfo(
-                "Disco desconectado",
-                f"Conecta el disco '{rec['drive_label']}' para abrir esta carpeta.\n\nRuta: {rec['rel_path']}",
+                self.t("info_unmounted_title"),
+                self.t("dup_unmounted_msg", drive=rec["drive_label"], path=rec["rel_path"]),
                 parent=self,
             )
 
@@ -769,19 +883,21 @@ class DuplicatesWindow(tk.Toplevel):
         full_path = self._resolve_path(rec, folder_only=False)
         if not full_path or not full_path.exists():
             messagebox.showwarning(
-                "Disco no disponible",
-                f"El disco '{rec['drive_label']}' no está montado o el archivo ya no existe en:\n{rec['rel_path']}",
+                self.t("dup_del_unavailable_title"),
+                self.t("dup_del_unavailable_msg", drive=rec["drive_label"], path=rec["rel_path"]),
                 parent=self,
             )
             return
 
         confirm = messagebox.askyesno(
-            "Confirmar eliminación",
-            f"¿Eliminar permanentemente esta copia?\n\n"
-            f"Disco: {rec['drive_label']}\n"
-            f"Archivo: {rec['filename']}\n"
-            f"Tamaño: {format_size(rec['size_bytes'])}\n"
-            f"Ruta: {full_path}",
+            self.t("dup_del_confirm_title"),
+            self.t(
+                "dup_del_confirm_msg",
+                drive=rec["drive_label"],
+                filename=rec["filename"],
+                size=format_size(rec["size_bytes"]),
+                path=full_path,
+            ),
             icon="warning",
             parent=self,
         )
@@ -794,6 +910,6 @@ class DuplicatesWindow(tk.Toplevel):
             self.app.refresh_drives_lists()
             self.app.perform_search()
             self.load_duplicates()
-            self.status_var.set(f"Eliminado: {rec['filename']}")
+            self.status_var.set(self.t("dup_status_deleted", filename=rec["filename"]))
         except OSError as exc:
-            messagebox.showerror("Error al eliminar", str(exc), parent=self)
+            messagebox.showerror(self.t("dup_err_delete_title"), str(exc), parent=self)

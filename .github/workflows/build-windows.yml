@@ -6,6 +6,9 @@ on:
     tags: [ "v*" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -30,6 +33,7 @@ jobs:
             --name "Beatrice" `
             --icon "assets/beatrice.ico" `
             --add-data "assets;assets" `
+            --hidden-import "src.i18n" `
             main.py
 
       - name: Empaquetar ZIP portable
@@ -38,6 +42,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path release_pkg\data | Out-Null
           Copy-Item dist\Beatrice.exe release_pkg\
           Copy-Item README.md release_pkg\
+          Copy-Item README_EN.md release_pkg\
           Compress-Archive -Path release_pkg\* -DestinationPath Beatrice-Windows-x64.zip -Force
 
       - name: Subir artefacto de compilación
@@ -51,3 +56,4 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Beatrice-Windows-x64.zip
+          generate_release_notes: true

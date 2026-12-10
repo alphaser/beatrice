@@ -2,59 +2,69 @@
 
 > *«Ningún archivo escapa a mis registros en estos 400 años, supongo.»*
 
-**Beatrice** es un indexador de discos externos y gestor de catálogos *offline* escrito en Python con interfaz gráfica en `Tkinter` / `ttk` y motor de búsqueda instantánea basado en **SQLite FTS5**, diseñado para GNU/Linux.
-
-Permite catalogar colecciones distribuidas en múltiples discos duros externos (USB/SATA), realizar búsquedas en milisegundos sin tener las unidades conectadas y detectar archivos duplicados entre distintos discos o carpetas.
+Indexador y buscador local de archivos multimedia y discos externos con interfaz gráfica, respaldo en **SQLite** y detección automática de unidades montadas en **Linux** y **Windows**.
 
 ---
 
 ## Características principales
 
-- **Identificación por UUID (`lsblk -J`):** Reconoce cada disco físico de forma inequívoca sin importar el orden o punto de montaje en `/run/media/` o `/media/`.
-- **Búsqueda instantánea (`SQLite FTS5` + `WAL`):** Índice de texto completo con tokenización Unicode para filtrar decenas de miles de rutas y archivos en tiempo real.
-- **Modo de indexación selectiva:** Prioriza carpetas de video (`Videos/`, `Anime/`) y filtra por extensión o categoría, evitando indexar archivos temporales o directorios del sistema.
-- **Detector de duplicados cruzado:**
-  - *Nombre y tamaño exacto:* Localiza copias idénticas repartidas entre distintos discos o carpetas.
-  - *Solo tamaño exacto:* Detecta archivos duplicados que fueron renombrados.
-  - Cálculo automático de espacio recuperable y eliminación segura (solo con el disco montado y doble confirmación).
-- **Cero dependencias externas pesadas:** Utiliza únicamente la librería estándar de Python 3 (`sqlite3`, `tkinter`, `pathlib`, `threading`) y utilidades nativas de Linux (`lsblk`, `xdg-open`).
+* **Indexación rápida por disco o carpeta:** Escanea unidades externas completas o directorios específicos, con filtro opcional para priorizar archivos de video (`Videos/`).
+* **Búsqueda instantánea sin conexión:** Localiza archivos por nombre, disco registrado o categoría sin necesidad de tener la unidad externa conectada en ese momento.
+* **Detección de duplicados:** Identifica archivos repetidos a lo largo de toda tu colección de discos registrados.
+* **Apertura directa en el explorador:** Doble clic sobre cualquier resultado abre su ruta directamente en el gestor de archivos del sistema (Dolphin/Nautilus en Linux, Explorador de archivos en Windows).
+* **Base de datos portable:** Almacena todo el catálogo en un único archivo local `data/beatrice.db` con soporte completo para caracteres Unicode (Kanji, Kana, acentos y símbolos).
+
+---
+
+## Instalación y ejecución
+
+### Opción A: Windows 10 / 11 (Ejecutable portable — sin instalar Python)
+
+1. Descarga **`Beatrice-v1.0.0-win64.zip`** desde la sección **Releases** de este repositorio.
+2. Extrae el contenido en una carpeta local con permisos de escritura (por ejemplo, `C:\Beatrice\`).
+3. Ejecuta **`Beatrice.exe`**.
+   * *Nota:* Si Windows SmartScreen muestra una advertencia por tratarse de un ejecutable independiente sin firma comercial, haz clic en **Más información → Ejecutar de todas formas**.
+
+### Opción B: Linux (Debian / Ubuntu / Mint)
+
+1. Clona el repositorio y entra a la carpeta del proyecto:
+
+       git clone https://github.com/alphaser/beatrice.git
+       cd beatrice
+
+2. Asegúrate de tener Python 3 con soporte gráfico (`python3-tk` en sistemas basados en Debian/Ubuntu):
+
+       sudo apt install python3-tk
+
+3. Inicia la aplicación:
+
+       python3 main.py
 
 ---
 
 ## Estructura del proyecto
 
-```text
-beatrice/
-├── assets/
-│   └── beatrice.png      # Avatar e ícono de la aplicación
-├── data/                 # Base de datos SQLite local (ignorada por Git)
-├── src/
-│   ├── __init__.py
-│   ├── db.py             # Esquema SQLite, modo WAL, triggers FTS5 y consultas de duplicados
-│   ├── scanner.py        # Detección de discos con lsblk y recorrido rápido con os.scandir
-│   └── gui.py            # Interfaz gráfica principal y ventana de duplicados
-├── .gitignore
-├── main.py               # Punto de entrada de la aplicación
-└── README.md
-
-```
+    beatrice/
+    ├── main.py              # Punto de entrada de la aplicación
+    ├── build_windows.bat    # Script de compilación con PyInstaller para Windows
+    ├── assets/              # Iconos y recursos gráficos
+    ├── src/                 # Código fuente modular (interfaz, escáner y base de datos)
+    ├── README.md            # Documentación
+    └── data/
+        └── beatrice.db      # Base de datos SQLite generada automáticamente en el primer arranque
 
 ---
 
-## Requisitos e instalación en GNU/Linux (Debian / Ubuntu)
+## Historial de cambios (Changelog)
 
-Asegúrate de tener instalados Python 3 y soporte para Tkinter:
-
-    sudo apt install python3 python3-tk util-linux
-
-Clona el repositorio y ejecútalo:
-
-    git clone https://github.com/alphaser/beatrice.git
-    cd beatrice
-    python3 main.py
+### v1.0.0 (2026-12-10)
+* **Soporte multiplataforma completo:** Detección nativa de puntos de montaje en Linux (`/media`, `/mnt`) y unidades lógicas en Windows (`D:\`, `E:\`, etc.).
+* **Empaquetado portable para Windows (64-bit):** Compilación independiente mediante PyInstaller (`Beatrice.exe`) validada en entorno limpio de Windows 10 sin dependencias externas.
+* **Apertura multiplataforma de rutas:** Integración con `os.startfile` en Windows y `xdg-open` en Linux.
+* **Catalogación y búsqueda Unicode:** Soporte completo para nombres de archivo en japonés (Kanji, Hiragana, Katakana) y caracteres especiales.
 
 ---
 
 ## Licencia
 
-Proyecto desarrollado por **Rafael Chávez (`alphaser`)** bajo licencia MIT.
+Distribuido bajo la **Licencia MIT**. Eres libre de usar, copiar, modificar, fusionar, publicar y distribuir este software siempre que se mantenga el aviso de derechos de autor y este permiso en todas las copias o partes sustanciales del software.

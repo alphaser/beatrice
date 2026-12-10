@@ -28,7 +28,7 @@ A lightweight, cross-platform local file indexer and offline search engine for e
 ![Duplicate finder in English](assets/screenshots/Beako_EN_duplicates.png)
 
 ### Portable Build on Windows 10 / 11
-![Native execution on Windows](assets/screenshots/Beako_Windows_10.png)
+![Native execution on Windows](assets/screenshots/Beako_EN_Windows.png)
 
 ---
 

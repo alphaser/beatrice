@@ -1,23 +1,33 @@
-# Base de datos local con tu catálogo privado
-data/
-*.db
-*.db-wal
-*.db-shm
-
-# Python
+# Python bytecode y cachés
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+.Python
+
+# Entornos virtuales
 .venv/
 venv/
 env/
 
-# IDEs y sistema
+# Empaquetado y binarios compilados (PyInstaller / Releases)
+build/
+dist/
+release_pkg/
+*.spec
+*.exe
+*.zip
+
+# Datos locales del usuario (catálogo SQLite y preferencias)
+data/*
+!data/.gitkeep
+
+# Editores, IDEs y archivos temporales del sistema
 .vscode/
 .idea/
+.spyproject/
 *.swp
+*.swo
 *~
-.directory
-
-dist/
-*.zip
+.DS_Store
+Thumbs.db

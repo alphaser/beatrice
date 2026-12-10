@@ -1,0 +1,53 @@
+name: Build Windows Executable
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+
+      - name: Compilar Beatrice.exe
+        run: |
+          pyinstaller --noconfirm --onefile --windowed `
+            --name "Beatrice" `
+            --icon "assets/beatrice.ico" `
+            --add-data "assets;assets" `
+            main.py
+
+      - name: Empaquetar ZIP portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release_pkg\data | Out-Null
+          Copy-Item dist\Beatrice.exe release_pkg\
+          Copy-Item README.md release_pkg\
+          Compress-Archive -Path release_pkg\* -DestinationPath Beatrice-Windows-x64.zip -Force
+
+      - name: Subir artefacto de compilación
+        uses: actions/upload-artifact@v4
+        with:
+          name: Beatrice-Windows-x64
+          path: Beatrice-Windows-x64.zip
+
+      - name: Publicar en GitHub Release (solo en tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Beatrice-Windows-x64.zip

@@ -289,9 +289,8 @@ def scan_drive(
         total_bytes, used_bytes = 0, 0
 
     drive_id = db.upsert_drive(uuid=uuid, label=label, total_bytes=total_bytes, used_bytes=used_bytes)
-    db.clear_drive_files(drive_id)
 
-    batch: List[tuple] = []
+    scanned_records: List[tuple] = []
     total_indexed = 0
     errors = 0
 
@@ -333,7 +332,7 @@ def scan_drive(
                         if rel_path == ".":
                             rel_path = "/"
 
-                        batch.append((
+                        scanned_records.append((
                             drive_id,
                             rel_path,
                             filename,
@@ -344,21 +343,29 @@ def scan_drive(
                         ))
                         total_indexed += 1
 
-                        if len(batch) >= batch_size:
-                            db.bulk_insert_files(batch)
-                            batch.clear()
-                            if progress_callback:
-                                progress_callback(total_indexed, rel_path)
+                        if total_indexed % batch_size == 0 and progress_callback:
+                            progress_callback(total_indexed, rel_path)
                 except (PermissionError, OSError):
                     errors += 1
 
     _scandir_recursive(scan_path)
 
-    if batch and not (cancel_event and cancel_event.is_set()):
-        db.bulk_insert_files(batch)
-        batch.clear()
+    cancelled = bool(cancel_event and cancel_event.is_set())
+    added = updated = deleted = 0
 
-    db.update_drive_stats(drive_id)
+    if not cancelled:
+        try:
+            rel_scope = scan_path.relative_to(base_mount).as_posix()
+            scope_prefix = "" if rel_scope == "." else rel_scope
+        except ValueError:
+            scope_prefix = ""
+
+        added, updated, deleted = db.sync_drive_files(
+            drive_id=drive_id,
+            scanned_records=scanned_records,
+            scope_prefix=scope_prefix,
+        )
+        db.update_drive_stats(drive_id)
 
     if progress_callback:
         progress_callback(total_indexed, "Completado")
@@ -367,6 +374,9 @@ def scan_drive(
         "drive_id": drive_id,
         "label": label,
         "indexed": total_indexed,
+        "added": added,
+        "updated": updated,
+        "deleted": deleted,
         "errors": errors,
-        "cancelled": bool(cancel_event and cancel_event.is_set()),
+        "cancelled": cancelled,
     }

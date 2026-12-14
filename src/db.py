@@ -90,6 +90,15 @@ class BeatriceDB:
             END;
         """)
 
+        cursor.execute("""
+            CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE ON files BEGIN
+                INSERT INTO files_fts(files_fts, rowid, filename, rel_path)
+                VALUES ('delete', old.id, old.filename, old.rel_path);
+                INSERT INTO files_fts(rowid, filename, rel_path)
+                VALUES (new.id, new.filename, new.rel_path);
+            END;
+        """)
+
         self.conn.commit()
         cursor.close()
 
@@ -128,6 +137,95 @@ class BeatriceDB:
         """, records)
         self.conn.commit()
         cursor.close()
+
+    def sync_drive_files(
+        self,
+        drive_id: int,
+        scanned_records: List[tuple],
+        scope_prefix: str = "",
+    ) -> tuple[int, int, int]:
+        """
+        Sincroniza el catálogo de un disco o subcarpeta de forma diferencial:
+        - Inserta archivos nuevos
+        - Actualiza archivos modificados (tamaño o mtime cambiado)
+        - Elimina registros huérfanos que ya no existen en el ámbito escaneado
+        Retorna (added, updated, deleted).
+        """
+        cursor = self.conn.cursor()
+
+        if scope_prefix:
+            cursor.execute(
+                """
+                SELECT id, rel_path, filename, size_bytes, mtime, extension, category
+                FROM files
+                WHERE drive_id = ? AND (rel_path = ? OR rel_path LIKE ?);
+                """,
+                (drive_id, scope_prefix, f"{scope_prefix}/%"),
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT id, rel_path, filename, size_bytes, mtime, extension, category
+                FROM files
+                WHERE drive_id = ?;
+                """,
+                (drive_id,),
+            )
+
+        existing: Dict[tuple[str, str], tuple[int, int, float, str, str]] = {}
+        for row_id, rel_path, filename, size_bytes, mtime, ext, cat in cursor.fetchall():
+            existing[(rel_path, filename)] = (row_id, size_bytes, mtime, ext or "", cat or "")
+
+        to_insert: List[tuple] = []
+        to_update: List[tuple] = []
+        seen_keys: set[tuple[str, str]] = set()
+
+        for rec in scanned_records:
+            # rec: (drive_id, rel_path, filename, extension, category, size_bytes, mtime)
+            _, rel_path, filename, ext, cat, size_bytes, mtime = rec
+            key = (rel_path, filename)
+            seen_keys.add(key)
+
+            prev = existing.get(key)
+            if prev is None:
+                to_insert.append(rec)
+            else:
+                row_id, prev_size, prev_mtime, prev_ext, prev_cat = prev
+                if (
+                    prev_size != size_bytes
+                    or int(prev_mtime) != int(mtime)
+                    or prev_ext != (ext or "")
+                    or prev_cat != (cat or "")
+                ):
+                    to_update.append((ext, cat, size_bytes, mtime, row_id))
+
+        to_delete = [(vals[0],) for key, vals in existing.items() if key not in seen_keys]
+
+        if to_insert:
+            cursor.executemany(
+                """
+                INSERT INTO files (drive_id, rel_path, filename, extension, category, size_bytes, mtime)
+                VALUES (?, ?, ?, ?, ?, ?, ?);
+                """,
+                to_insert,
+            )
+
+        if to_update:
+            cursor.executemany(
+                """
+                UPDATE files
+                SET extension = ?, category = ?, size_bytes = ?, mtime = ?
+                WHERE id = ?;
+                """,
+                to_update,
+            )
+
+        if to_delete:
+            cursor.executemany("DELETE FROM files WHERE id = ?;", to_delete)
+
+        self.conn.commit()
+        cursor.close()
+        return len(to_insert), len(to_update), len(to_delete)
 
     def update_drive_stats(self, drive_id: int) -> None:
         cursor = self.conn.cursor()

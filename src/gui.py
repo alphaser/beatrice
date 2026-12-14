@@ -529,6 +529,9 @@ class BeatriceApp(tk.Tk):
                     "status_scan_done",
                     label=result["label"],
                     count=f"{result['indexed']:,}",
+                    added=f"{result.get('added', 0):,}",
+                    updated=f"{result.get('updated', 0):,}",
+                    deleted=f"{result.get('deleted', 0):,}",
                     errors=result["errors"],
                 )
             )

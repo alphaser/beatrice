@@ -76,6 +76,10 @@ Indexador y buscador local de archivos multimedia y discos externos con interfaz
 
 ## Historial de cambios (Changelog)
 
+### v1.2.0 (2026-12-14)
+- **Sincronización diferencial y purga de huérfanos:** Al re-escanear una unidad o subcarpeta ya registrada (`sync_drive_files`), inserta únicamente archivos nuevos, actualiza los modificados (tamaño/`mtime`) y elimina los registros que ya no existen en disco.
+- **Integridad del índice FTS5 y cancelación segura:** Añadido el trigger `AFTER UPDATE` (`files_au`) en SQLite FTS5 y preservación intacta del catálogo previo si se cancela el escaneo antes de finalizar.
+
 ### v1.1.0 (2026-12-10)
 * **Interfaz bilingüe (Español / Inglés):** Nuevo módulo `src/i18n.py` con detección automática del idioma del sistema, guardado de preferencia (`data/config.json`) y cambio instantáneo `ES` / `EN` sin reiniciar.
 * **Corrección en Linux:** Corregida la apertura de carpetas mediante `xdg-open` al hacer doble clic o usar el menú contextual.

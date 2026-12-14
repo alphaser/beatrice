@@ -76,6 +76,10 @@ A lightweight, cross-platform local file indexer and offline search engine for e
 
 ## Changelog
 
+### v1.2.0 (2026-12-14)
+- **Differential sync & orphan purging:** Re-scanning an already registered drive or subfolder (`sync_drive_files`) inserts only new files, updates modified entries (size/`mtime`), and removes records that no longer exist on disk.
+- **FTS5 index integrity & safe cancellation:** Added the `AFTER UPDATE` (`files_au`) trigger to SQLite FTS5 and preserved existing catalog records intact if a scan is cancelled mid-way.
+
 ### v1.1.0 (2026-12-10)
 * **Bilingual interface (English / Spanish):** Added `src/i18n.py` with automatic OS locale detection, persistent language preferences (`data/config.json`), and live `ES` / `EN` switching without restarting.
 * **Linux file manager fix:** Fixed `xdg-open` invocation when opening folders from search results or the duplicate finder on Linux.

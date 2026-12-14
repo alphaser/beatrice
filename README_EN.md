@@ -11,6 +11,7 @@ A lightweight, cross-platform local file indexer and offline search engine for e
 ## Key Features
 
 * **Fast indexing by drive or folder:** Scans entire external drives or specific directories, with an optional filter to prioritize video folders (`Videos/`).
+- **Smart differential sync:** Re-scanning an already registered drive or subfolder inserts only new files, updates modified ones, and purges orphaned records removed from disk—leaving your existing catalog untouched if you cancel mid-scan.
 * **Instant offline search:** Locate files across all registered drives by name, drive label, or category without having the external drives plugged in.
 * **Cross-drive duplicate finder:** Detects exact duplicate files (by name & size or by exact byte size) across your entire drive collection and calculates recoverable space.
 * **Direct file manager integration:** Double-clicking any result opens its containing folder directly in your system's file manager (`xdg-open` on Linux, File Explorer on Windows).

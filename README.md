@@ -11,6 +11,7 @@ Indexador y buscador local de archivos multimedia y discos externos con interfaz
 ## Características principales
 
 * **Indexación rápida por disco o carpeta:** Escanea unidades externas completas o directorios específicos, con filtro opcional para priorizar archivos de video (`Videos/`).
+- **Sincronización diferencial inteligente:** Re-escanear una unidad o subcarpeta ya registrada inserta solo archivos nuevos, actualiza los modificados y purga registros huérfanos eliminados del disco, conservando intacto el catálogo previo si cancelas el proceso.
 * **Búsqueda instantánea sin conexión:** Localiza archivos por nombre, disco registrado o categoría sin necesidad de tener la unidad externa conectada en ese momento.
 * **Detección de duplicados:** Identifica archivos repetidos a lo largo de toda tu colección de discos registrados y calcula el espacio recuperable.
 * **Apertura directa en el explorador:** Doble clic sobre cualquier resultado abre su ruta directamente en el gestor de archivos del sistema (`xdg-open` en Linux, Explorador de archivos en Windows).
